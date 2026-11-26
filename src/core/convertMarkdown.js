@@ -1,5 +1,5 @@
 import path from "node:path";
-import { findWikilinks, resolveWikiLink } from "./links.js";
+import { findWikilinks, resolveWikiLink, parseWikiTarget } from "./links.js";
 import { slash } from "../utils.js";
 
 export function convertMarkdown(note, context) {
@@ -17,6 +17,9 @@ export function convertMarkdown(note, context) {
   console.log(
     `[DEBUG convertMarkdown] Processing note: "${note.basename}" (route: ${note.route})`,
   );
+
+  // 0. Convert custom {{name|text}} quote spans before wikilinks so links inside them are resolved
+  markdown = convertQuoteSpans(markdown);
 
   // 1. Convert wikilinks globally across the note (and track assets if referencedAssets is provided)
   markdown = convertWikilinks(
@@ -55,6 +58,29 @@ export function convertMarkdown(note, context) {
   return markdown;
 }
 
+/** QUOTE SPANS **/
+
+function convertQuoteSpans(markdown) {
+  return markdown.replace(
+    /\{\{([a-zA-Z0-9_-]+)\|([\s\S]*?)\}\}/g,
+    (match, rawName, content) => {
+      const isContinue = rawName.endsWith("-continue");
+      const baseName = isContinue
+        ? rawName.slice(0, -"-continue".length)
+        : rawName;
+
+      if (!baseName) {
+        return match;
+      }
+
+      const safeBaseName = escapeHtml(baseName);
+      const baseClass = isContinue ? "quote-continue" : "quote";
+
+      return `<span class="${baseClass} quote-${safeBaseName}">${content}</span>`;
+    },
+  );
+}
+
 export function collectBacklinks(notes, index, config) {
   const backlinks = new Map();
 
@@ -68,7 +94,8 @@ export function collectBacklinks(notes, index, config) {
           config.brokenLinks === "fail" ? "route" : config.brokenLinks,
       });
 
-      if (!resolved.exists) continue;
+      if (!resolved.exists || resolved.note.route === sourceNote.route)
+        continue;
 
       const existing = backlinks.get(resolved.note.route) ?? [];
       existing.push({
@@ -96,7 +123,7 @@ function convertWikilinks(
       const link = {
         raw,
         isEmbed: Boolean(embedMarker),
-        ...parseInlineTarget(rawTarget),
+        ...parseWikiTarget(rawTarget),
       };
 
       /*console.log(
@@ -609,17 +636,6 @@ function appendBacklinks(markdown, note, backlinks, config) {
   ].join("\n");
 
   return `${markdown.trimEnd()}\n${section}\n`;
-}
-
-function parseInlineTarget(rawTarget) {
-  const [targetAndAnchor, alias] = rawTarget.split("|");
-  const [target, anchor] = targetAndAnchor.split("#");
-
-  return {
-    target: target.trim(),
-    anchor: anchor?.trim() || "",
-    alias: alias?.trim() || "",
-  };
 }
 
 function isAssetTarget(target) {

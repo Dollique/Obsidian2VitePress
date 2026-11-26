@@ -1,76 +1,96 @@
-import { anchorSlug, routeForUncreatedNote } from './slug.js'
-import { normalizeTarget } from './scanVault.js'
+import { anchorSlug, routeForUncreatedNote } from "./slug.js";
+import { normalizeTarget } from "./scanVault.js";
 
-const wikilinkPattern = /(!)?\[\[([^\]\n]+)\]\]/g
+const wikilinkPattern = /(!)?\[\[([^\]\n]+)\]\]/g;
 
 export function parseWikiTarget(rawTarget) {
-  const [targetAndAnchor, alias] = rawTarget.split('|')
-  const [target, anchor] = targetAndAnchor.split('#')
+  const [targetAndAnchor, alias] = rawTarget.split("|");
+  const [target, anchor] = targetAndAnchor.split("#");
 
   return {
     target: target.trim(),
-    anchor: anchor?.trim() || '',
-    alias: alias?.trim() || ''
-  }
+    anchor: anchor?.trim() || "",
+    alias: alias?.trim() || "",
+  };
 }
 
 export function findWikilinks(markdown) {
-  const links = []
+  const links = [];
 
   for (const match of markdown.matchAll(wikilinkPattern)) {
     links.push({
       raw: match[0],
       isEmbed: Boolean(match[1]),
-      ...parseWikiTarget(match[2])
-    })
+      ...parseWikiTarget(match[2]),
+    });
   }
 
-  return links
+  return links;
 }
 
 export function resolveWikiLink(link, sourceNote, index, config) {
-  const matches = index.byTarget.get(normalizeTarget(link.target)) ?? []
+  const isSameNoteAnchor = !link.target && Boolean(link.anchor);
+
+  if (isSameNoteAnchor) {
+    return {
+      exists: true,
+      note: sourceNote,
+      route: withAnchor(sourceNote.route, link.anchor),
+      label: link.alias || link.anchor,
+    };
+  }
+
+  const matches = index.byTarget.get(normalizeTarget(link.target)) ?? [];
 
   if (matches.length > 1) {
-    throw new Error(`Ambiguous wikilink [[${link.target}]] in ${sourceNote.relativePath}. Matches: ${matches.map((note) => note.relativePath).join(', ')}`)
+    throw new Error(
+      `Ambiguous wikilink [[${link.target}]] in ${sourceNote.relativePath}. Matches: ${matches.map((note) => note.relativePath).join(", ")}`,
+    );
   }
 
   if (matches.length === 1) {
-    const targetNote = matches[0]
+    const targetNote = matches[0];
     return {
       exists: true,
       note: targetNote,
       route: withAnchor(targetNote.route, link.anchor),
-      label: link.alias || targetNote.basename
-    }
+      label: link.alias || targetNote.basename,
+    };
   }
 
-  if (config.brokenLinks === 'fail') {
-    throw new Error(`Unresolved wikilink [[${link.target}]] in ${sourceNote.relativePath}`)
+  if (config.brokenLinks === "fail") {
+    throw new Error(
+      `Unresolved wikilink [[${link.target}]] in ${sourceNote.relativePath}`,
+    );
   }
 
-  if (config.brokenLinks === 'preserve') {
+  if (config.brokenLinks === "preserve") {
     return {
       exists: false,
       preserve: true,
-      route: '',
-      label: link.alias || link.target
-    }
+      route: "",
+      label: link.alias || link.anchor || link.target,
+    };
   }
 
-  if (config.brokenLinks === 'warn') {
-    console.warn(`Obsidian2VitePress: unresolved wikilink [[${link.target}]] in ${sourceNote.relativePath}`)
+  if (config.brokenLinks === "warn") {
+    console.warn(
+      `Obsidian2VitePress: unresolved wikilink [[${link.target}]] in ${sourceNote.relativePath}`,
+    );
   }
 
   return {
     exists: false,
-    route: withAnchor(routeForUncreatedNote(link.target, sourceNote, config), link.anchor),
-    label: link.alias || link.target
-  }
+    route: withAnchor(
+      routeForUncreatedNote(link.target, sourceNote, config),
+      link.anchor,
+    ),
+    label: link.alias || link.anchor || link.target,
+  };
 }
 
 function withAnchor(route, anchor) {
-  if (!anchor) return route
-  if (anchor.startsWith('^')) return `${route}#${anchorSlug(anchor.slice(1))}`
-  return `${route}#${anchorSlug(anchor)}`
+  if (!anchor) return route;
+  if (anchor.startsWith("^")) return `${route}#${anchorSlug(anchor.slice(1))}`;
+  return `${route}#${anchorSlug(anchor)}`;
 }
