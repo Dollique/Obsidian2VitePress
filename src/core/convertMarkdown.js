@@ -465,13 +465,10 @@ function renderCallout(node, config) {
   const fenceLength = getFenceLength(node);
   const fence = createFence(fenceLength);
 
+  const calloutTypeValue = createCalloutType(node, config);
   const content = renderCalloutContent(node, config);
 
-  const callout = [
-    `${fence} ${createCalloutType(node, config)}`,
-    content,
-    fence,
-  ]
+  const callout = [`${fence} ${calloutTypeValue}`, content, fence]
     .filter((line, index, array) => {
       return index === 0 || index === array.length - 1 || line !== "";
     })
@@ -560,11 +557,22 @@ function createCalloutLabel(type, title, foldable, config) {
   return ` ${labelFromType(type, prettifyLabels)}`;
 }
 
+function hasDefaultTitleClass(node) {
+  const normalizedType = node.type.trim().toLowerCase();
+  const normalizedTitle = node.title.trim().toLowerCase();
+
+  return !normalizedTitle || normalizedTitle === normalizedType;
+}
+
 function wrapCallout(content, node) {
   const classes = ["callout", `callout-${node.type}`];
 
   if (node.marker === "+") {
     classes.push("open");
+  }
+
+  if (hasDefaultTitleClass(node)) {
+    classes.push("default-title");
   }
 
   return [`<div class="${classes.join(" ")}">`, "", content, "", "</div>"].join(
