@@ -478,7 +478,7 @@ function renderCallout(node, config) {
     return callout;
   }
 
-  return wrapCallout(callout, node);
+  return wrapCallout(callout, node, config);
 }
 
 /**
@@ -564,7 +564,7 @@ function hasDefaultTitleClass(node) {
   return !normalizedTitle || normalizedTitle === normalizedType;
 }
 
-function wrapCallout(content, node) {
+function wrapCallout(content, node, config) {
   const classes = ["callout", `callout-${node.type}`];
 
   if (node.marker === "+") {
@@ -575,9 +575,16 @@ function wrapCallout(content, node) {
     classes.push("default-title");
   }
 
-  return [`<div class="${classes.join(" ")}">`, "", content, "", "</div>"].join(
-    "\n",
-  );
+  const prettify = config?.callouts?.prettifyLabels ?? true;
+  const label = labelFromType(node.type, prettify);
+
+  return [
+    `<div class="${classes.join(" ")}" data-label="${escapeHtml(label)}">`,
+    "",
+    content,
+    "",
+    "</div>",
+  ].join("\n");
 }
 
 function calloutTypeMapping() {
