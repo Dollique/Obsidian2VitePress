@@ -236,6 +236,9 @@ function convertCallouts(markdown, config) {
  * A callout node contains an ordered `content` array which can contain
  * both normal Markdown lines and nested callout nodes. This preserves
  * the original position of nested callouts.
+ *
+ * @param {string} markdown - The Markdown content containing callouts.
+ * @returns {Array} - The parsed document tree.
  */
 function parseCalloutDocument(markdown) {
   const lines = markdown.split("\n");
@@ -427,6 +430,71 @@ function stripBlockquotes(line, count) {
   return result;
 }
 
+function isFigureCalloutType(type) {
+  const normalized = (type ?? "").trim().toLowerCase();
+  return normalized === "figure" || normalized.startsWith("figure-");
+}
+
+function getFigureClasses(type) {
+  const normalized = (type ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "");
+  const classes = ["figure"];
+
+  if (normalized && normalized !== "figure") {
+    classes.push(normalized);
+  }
+
+  return classes;
+}
+
+function renderFigure(node, config) {
+  const classes = getFigureClasses(node.type);
+  const classAttr = `class="${escapeHtml(classes.join(" "))}"`;
+
+  const items = [];
+
+  if (node.title) {
+    items.push(node.title);
+  }
+
+  for (const part of node.content) {
+    if (typeof part === "string") {
+      if (part.trim() !== "") {
+        items.push(part.trim());
+      }
+    } else {
+      items.push(renderNode(part, config));
+    }
+  }
+
+  if (items.length === 0) {
+    return `<figure ${classAttr}></figure>`;
+  }
+
+  const [mediaPart, ...captionParts] = items;
+  const captionText = captionParts.join("\n\n").trim();
+
+  const lines = [`<figure ${classAttr}>`, "", mediaPart];
+
+  if (captionText) {
+    lines.push("", "<figcaption>", "", captionText, "", "</figcaption>");
+  }
+
+  lines.push("", "</figure>");
+
+  return lines.join("\n");
+}
+
+function renderNode(node, config) {
+  if (isFigureCalloutType(node.type)) {
+    return renderFigure(node, config);
+  }
+
+  return renderCallout(node, config);
+}
+
 /**
  * Render all document nodes.
  */
@@ -437,14 +505,15 @@ function renderCalloutDocument(document, config) {
         return node;
       }
 
-      return renderCallout(node, config);
+      return renderNode(node, config);
     })
     .reduce((result, rendered, index) => {
       if (index === 0) return rendered;
 
       const previousIsCallout =
         typeof document[index - 1] !== "string" ||
-        result.trimEnd().endsWith(":::");
+        result.trimEnd().endsWith(":::") ||
+        result.trimEnd().endsWith("</figure>");
       const currentIsCallout = typeof document[index] !== "string";
 
       /*
@@ -492,7 +561,7 @@ function renderCalloutContent(node, config) {
         return item;
       }
 
-      return renderCallout(item, config);
+      return renderNode(item, config);
     })
     .join("\n")
     .trim();
